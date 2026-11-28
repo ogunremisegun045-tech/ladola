@@ -1494,18 +1494,40 @@ document.getElementById("qsend").addEventListener("click",function(){
     var r=hero.getBoundingClientRect(); burst(e.clientX-r.left,e.clientY-r.top,1);
   },{passive:true});
   hero.addEventListener("pointerdown",function(e){
-    var now=performance.now(); if(now-lastTrail<250) return; lastTrail=now;
-    var r=hero.getBoundingClientRect(); burst(e.clientX-r.left,e.clientY-r.top,W<640?10:16);
+    var now=performance.now(); if(fast||now-lastTrail<250) return; lastTrail=now;
+    var x=e.clientX,y=e.clientY,y0=window.pageYOffset;
+    setTimeout(function(){
+      if(fast||Math.abs(window.pageYOffset-y0)>40) return;   /* swiping fast: no burst */
+      var r=hero.getBoundingClientRect(); burst(x-r.left,y-r.top,W<640?10:16);
+    },110);
   },{passive:true});
   size(); seed();
   window.addEventListener("resize",function(){ measure(); size(); seed(); sizeHL(); });
-  var scrolling=false,stt=0;
-  window.addEventListener("scroll",function(){ scrolling=true; clearTimeout(stt); stt=setTimeout(function(){ scrolling=false; },140); },{passive:true});
+  /* fast scrolling = no sparkles; slow movement = sparkles */
+  var fast=false,stt=0,ly=window.pageYOffset,lts=performance.now();
+  window.addEventListener("scroll",function(){
+    var n=performance.now(),y=window.pageYOffset;
+    fast=Math.abs(y-ly)/(n-lts||1)>1.2; ly=y; lts=n;
+    clearTimeout(stt); stt=setTimeout(function(){ fast=false; },160);
+  },{passive:true});
+  /* a slow finger leaves a sparkle trail; a quick swipe leaves none */
+  var tpx=0,tpy=0,tpt=0;
+  hero.addEventListener("touchmove",function(e){
+    var t=e.touches[0],n=performance.now();
+    if(tpt){
+      var v=Math.hypot(t.clientX-tpx,t.clientY-tpy)/(n-tpt||1);
+      if(v>=.6){ fast=true; clearTimeout(stt); stt=setTimeout(function(){ fast=false; },250); }
+      if(v<.6&&!fast&&n-lastTrail>70){ lastTrail=n; var r=hero.getBoundingClientRect(); burst(t.clientX-r.left,t.clientY-r.top,1); }
+    }
+    tpx=t.clientX; tpy=t.clientY; tpt=n;
+  },{passive:true});
+  hero.addEventListener("touchend",function(){ tpt=0; },{passive:true});
 
 
   function frame(t){
     raf=requestAnimationFrame(frame);
     if(coarse&&(fr++&1)) return;   /* phones: 30 frames a second is plenty */
+    if(coarse&&fast){ bursts.length=0; ctx.clearRect(0,0,W,H); return; }   /* fast scroll: no sparkles */
     if(t-last>2800){ tx=W*(.62+.28*Math.sin(t/3400)); ty=H*(.42+.26*Math.cos(t/4300)); }
     var ease=coarse?.13:.07;
     cx+=(tx-cx)*ease; cy+=(ty-cy)*ease;
